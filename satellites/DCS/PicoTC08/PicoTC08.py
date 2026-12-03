@@ -24,7 +24,7 @@ _ACTIVE_STATES = states_except([SatelliteState.NEW, SatelliteState.initializing]
 
 
 class PicoTC08(Satellite):
-    """Satellite monitoring thermocouple channels and enforcing thermal interlocks."""
+    """Satellite monitoring thermocouple channels and enforcing thermal and communication interlocks."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         self._lock = Lock()
@@ -188,22 +188,39 @@ class PicoTC08(Satellite):
 
     def _read_temperatures(self, max_age: float = 0.8) -> dict[int, float]:
         """
-        Read all configured channels in a single USB transaction and verify thermal limits.
-        Returns cached readings if younger than `max_age` seconds.
+        Read all configured channels in a single USB transaction, verifying device communication
+        and thermal limits. Returns cached readings if younger than `max_age` seconds.
         """
         with self._lock:
             if self.handle <= 0 or not self.channel_limits:
                 return {}
 
             now = time.monotonic()
-            if self._cached_temps and max_age > 0 and (now - self._last_read) <= max_age:
+            if self._last_read > 0 and max_age > 0 and (now - self._last_read) <= max_age:
                 return self._cached_temps
 
             temp = (ctypes.c_float * 9)()
             overflow = ctypes.c_int16()
-            status = tc08.usb_tc08_get_single(self.handle, ctypes.byref(temp), ctypes.byref(overflow), 0)
+            try:
+                status = tc08.usb_tc08_get_single(self.handle, ctypes.byref(temp), ctypes.byref(overflow), 0)
+            except Exception as exc:
+                self._cached_temps = {}
+                self._last_read = now
+                self._trigger_safety_error(f"COMMUNICATION LOST: Error communicating with Pico TC-08: {exc}")
+                return {}
+
             if status <= 0:
-                raise RuntimeError(f"Failed to read temperatures from Pico TC-08 (status: {status})")
+                last_err = None
+                try:
+                    last_err = tc08.usb_tc08_get_last_error(self.handle)
+                except Exception:
+                    pass
+                self._cached_temps = {}
+                self._last_read = now
+                self._trigger_safety_error(
+                    f"COMMUNICATION LOST: Failed to read from Pico TC-08 (status: {status}, last_error: {last_err})"
+                )
+                return {}
 
             readings: dict[int, float] = {}
             for ch, limit in self.channel_limits.items():
@@ -232,6 +249,8 @@ class PicoTC08(Satellite):
     def get_temperatures(self) -> tuple[str, Any, dict[str, Any]]:
         """Read current temperatures and configured limits for all active channels."""
         temps = self._read_temperatures(max_age=0)
+        if not temps:
+            raise RuntimeError("No temperature data available (Pico TC-08 disconnected or uninitialized)")
         payload = {
             f"ch{ch}": {"temperature": temps[ch], "limit": self.channel_limits[ch]}
             for ch in self.channel_limits
