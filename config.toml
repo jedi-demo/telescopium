@@ -1,8 +1,8 @@
 [TTiQLSatellite.TTiQL]
 type = "TTiQLSatellite"
 ip = "192.168.0.101"
-enable_ch1 = false
-voltage1 = 0.0
+enable_ch1 = true
+voltage1 = 3.0
 current_limit1 = 1.0
 ovp1 = 40.0
 ocp1 = 5.5
@@ -11,16 +11,40 @@ voltage2 = 3.0
 current_limit2 = 1.0
 ovp2 = 40.0
 ocp2 = 5.5
-launch_order = [2,1]
+launch_order = ["both"]
 delay_between = 1.0
 start_delay = 0.0
-ramp_ch1 = false
+ramp_ch1 = true
 ramp_ch2 = true
 ramp_step = 1.0
 ramp_delay = 1.0
 _conditions.require_stopping_after = ["TTiQLSatellite.TTiQL2"]
 _conditions.require_landing_after = ["TTiQLSatellite.TTiQL2"]
 
+
+# [TTiQLSatellite.TTiQL]
+# type = "TTiQLSatellite"
+# ip = "192.168.0.101"
+# enable_ch1 = false
+# voltage1 = 0.0
+# current_limit1 = 1.0
+# ovp1 = 40.0
+# ocp1 = 5.5
+# enable_ch2 = true
+# voltage2 = 3.0
+# current_limit2 = 1.0
+# ovp2 = 40.0
+# ocp2 = 5.5
+# launch_order = [2,1]
+# delay_between = 1.0
+# start_delay = 0.0
+# ramp_ch1 = false
+# ramp_ch2 = true
+# ramp_step = 1.0
+# ramp_delay = 1.0
+# _conditions.require_stopping_after = ["TTiQLSatellite.TTiQL2"]
+# _conditions.require_landing_after = ["TTiQLSatellite.TTiQL2"]
+#
 [TTiQLSatellite.TTiQL2]
 type = "TTiQLSatellite"
 ip = "192.168.0.102"
@@ -31,7 +55,7 @@ ovp1 = 40.0
 ocp1 = 5.5
 enable_ch2 = true
 voltage2 = 1.8
-current_limit2 = 0.5
+current_limit2 = 1.5
 ovp2 = 40.0
 ocp2 = 5.5
 launch_order = [2, 1]
@@ -52,12 +76,14 @@ token = "WJ2nUFCBc4Qz7hCh4Ztv_C2xa4WlXbZIN28n2EorHEj_weuUV0r9Y3cV9YJHEA288YdUigG
 
 [TJMonoPix2.chip0]
 chip_sn = 'W15R12'
-start_column = 300
-stop_column = 400
+start_column = 440
+stop_column = 447
 start_row = 0
 stop_row = 512
 max_triggers = 10   # Number of maximum received triggers after stopping readout, if False no limit on received trigger
 send_data= "tcp://127.0.0.1:5500" # Socket address of online monitor
+#_data.disable_transmission = true
+_conditions.require_launching_after = ["TTiQLSatellite.TTiQL2"]
 
 [FakePacketSender.chip1]
 chip_sn = 'W05R24'
@@ -83,7 +109,7 @@ send_data= "tcp://127.0.0.1:5500" # Socket address of online monitor
 bor_timeout = 30
 data_timeout = 30
 
-[Keithley.2410]
+[Keithley.K2410]
 device = "2410"
 port = "/dev/ttyUSB0"
 terminal = "front"
@@ -99,3 +125,22 @@ output_directory = "/home/pixlab/jiddon"
 [TJMonopix2H5Receiver.receiver._data]
 eor_timeout = 30
 
+[Chiller.OLE]
+port = "/dev/ttyUSB0"          
+device = "MINICHILLER_300"     
+baudrate = 9600                
+setpoint = 22.0                
+stop_on_landing = true  
+
+[Mattermost.Logger]
+webhook_url = "https://mattermost.web.cern.ch/hooks/dgjz7dd6k7g73euyz38qs7isor"
+log_level = "CRITICAL" #CRITICAL, STATUS, WARNING (default), INFO, DEBUG, TRACE
+
+[Mattermost.Logger._autonomy]
+role = "NONE"
+
+[PicoTC08.tc08]
+num_channels = 6
+max_temps = [45.0, 45.0, 45.0, 45.0, 45.0, 45.0]
+thermocouple_type = "K"
+mains_freq = 50
